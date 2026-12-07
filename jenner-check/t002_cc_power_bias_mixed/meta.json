@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_cc_power_bias_mixed",
+  "source_file": "Project_CC_power_bias_mixed.sas",
+  "source_blob_sha": "82ff7e7ed361d7b5123dac96862798a8dd650c9d",
+  "source_commit": "1fabbbeef7fb5a3aea6b8e75079ceca91a4708bc",
+  "notes": "replacement macro: LOD substitution, LAG-based trapezoid AUC per subject, PROC TTEST by loop/iter. The external SAFE.POWER_115118 table is mocked (10 subjects, 10 visits); libnames point to the working directory; the macro is closed after the TTEST step."
+}

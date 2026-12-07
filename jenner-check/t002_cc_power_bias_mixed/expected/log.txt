@@ -1,0 +1,354 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4
+5          /*options nonotes nodate nosource nosource2 errors=0;*/
+6          /*dm "out;clear;log;clear;";*/
+7          /*dm "out;clear;log;clear;";*/
+8          libname sasdata '.';
+NOTE: Library SASDATA assigned path=..
+9          libname safe '.';
+NOTE: Library SAFE assigned path=..
+10         /* mock input standing in for the external SAFE.POWER_115118 table (5 subjects per arm, 10 visits, one loop) */
+11         data safe.power_115118;
+12         	do id = 1 to 10;
+13         		do t = 0 to 9;
+14         			time = t + 1;
+15         			loop = 1; iter = 100; gamma = 1; corr = 0.1; LOD = 18;
+16         			base = 1 + 0.25*sin(time*0.7) + 0.9*exp(-((time-6)**2)/6);
+17         			if id <= 5 then trt = 'A'; else trt = 'B';
+18         			Y = base + (trt = 'B')*0.15 + 0.12*mod(id*7 + time*3, 5) - 0.24;
+19         			conc = abs(Y);
+20         			if abs(Y) < LOD/10 then conc = .;
+21         			output;
+22         		end;
+23         	end;
+24         	drop base;
+25         run;
+NOTE: DATA SAFE.POWER_115118
+
+
+NOTE: The data set SAFE.POWER_115118 has 100 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+26
+27
+28         %GLOBAL n iter multfactor factor ddfm letmesee rho LOD;
+29
+30         %PUT _USER_;
+31
+32
+33         %macro replacement(repdata);
+34         	%let d=1;
+35         	%let file = %scan(&repdata, &d, ' ');
+36         	%do %until(&file = end);
+37
+38
+39
+40
+41         	/*Analysis begins here*/
+42
+43         dm "out;clear;log;clear;";
+44         		data rep noprint;
+45         			set safe.&file;
+46         			/*set safe.POWER_125330;*/
+47
+48         		/*	if conc = . then Ystar1 = .; else Ystar1 = conc;*/
+49         			if conc = . then Ystar1 = (1*(LOD/10)); else Ystar1 = conc;
+50         			if conc = . then Ystar2 = ((1/2)*(LOD/10)); else Ystar2 = conc;
+51         			if conc = . then Ystar3 = ((1/sqrt(2))*(LOD/10)); else Ystar3 = conc;
+52         			if conc = . then Ystar4 = ((0)*(LOD/10)); else Ystar4 = conc;
+53         		   	Ystar5= Y;
+54         			*if loop = 5;
+55         			*where loop in (1:1000);
+56         		run;
+57
+58         dm "out;clear;log;clear;";
+59         		%macro AUC(multdata);
+60         			%let c=1;
+61         			%let dep = %scan(&multdata, &c, ' ');
+62         			%do %until(&dep = end);
+63
+64
+65         				data AUCRep&c noprint;
+66         					set rep; where (iter=100);
+67         					if (t=0|t=9) then do;
+68         						if &dep=. then &dep=0;
+69         					end;
+70         					if (&dep=.) then delete;
+71         				/*	drop LagTime LagValue;*/
+72         					LagTime = LAG(time);
+73         					LagValue = LAG(&dep);
+74
+75         					if t = 0 then do;
+76         						LagTime = 0;
+77         						LagValue = 0;
+78         						SumTrapezoid&c=0; **My addition: Does AUC for 'by id';
+79         						Trapezoid&c = .;*My addition: Make sure that trapezoid = 0 at first time point;
+80         						SumTrapezoid&c + Trapezoid&c;
+81         					end;
+82         					else do;
+83         						Trapezoid&c = (time-LagTime)*(&dep+LagValue)/2;
+84         						SumTrapezoid&c + Trapezoid&c;
+85         					end;
+86         				run;
+87         dm "out;clear;log;clear;";
+88         			%let c = %eval(&c + 1);
+89         		    %let dep = %scan(&multdata, &c);
+90         			%end;
+91         			/*proc print data=AUCRep1;run;*/
+92         			/*proc print data=AUCRep2;run;*/
+93         			/*proc print data=AUCRep3;run;*/
+94         			/*proc print data=AUCRep4;run;*/
+95         			/*proc print data=AUCRep5;run;*/
+96         dm "out;clear;log;clear;";
+97         		    proc sort data=AUCRep1;by loop id;run;
+98         			proc sort data=AUCRep2;by loop id;run;
+99         			proc sort data=AUCRep3;by loop id;run;
+100        			proc sort data=AUCRep4;by loop id;run;
+101        		    proc sort data=AUCRep5;by loop id;run;
+102
+103
+104        			data AUCRep noprint;
+105        				merge  AUCRep1 AUCRep2 AUCRep3 AUCRep4 AUCRep5;
+106        				by loop id;
+107        			run;
+108        dm "out;clear;log;clear;";
+109        			/*proc print data=AUCRep;run;*/
+110        			data AUCBySubjectRep;
+111        				set AUCRep;
+112        				if time = 10;
+113        				/* here i need to calculate the AUC_CC from the value of Y */
+114
+115
+116        AUC1=SumTrapezoid1;AUC2=SumTrapezoid2;AUC3=SumTrapezoid3;AUC4=SumTrapezoid4; AUC5=SumTrapezoid5;
+117        				keep id AUC1 AUC2 AUC3 AUC4  AUC5 trt loop gamma corr iter LOD;
+118        			run;
+119        dm "out;clear;log;clear;";
+120
+121        			/*proc print data=AUCRep;run;*/
+122        			proc sort data=AUCBySubjectRep; by loop id;run;
+123        			proc sort data=AUCRep;by loop id;run;
+124        dm "out;clear;log;clear;";
+125        			data replacement;
+126        				merge AUCRep AUCBySubjectRep;
+127        				by loop id;
+128        			run;
+129        			/*proc print data=replacement;run;*/
+130        dm "out;clear;log;clear;";
+131        		%mend;
+132        		%AUC(multdata=   Ystar1 Ystar2 Ystar3 Ystar4  Ystar5 end); **Macro run statement;
+133        		**Check if merge above is right;
+134        dm "out;clear;log;clear;";
+135        		data _null_;
+136        			set replacement;
+137        			call symput('gamma',left(gamma));
+138        			call symput('LOD',left(LOD));
+139        			call symput('corr',left(corr));
+140        			call symput('iter',left(iter));
+141        		run;
+142        		%put _USER_;
+143        dm "out;clear;log;clear;";
+144        		proc sort data=replacement;
+145        			by loop iter;
+146        		run;
+147        		/*proc print data=replacement;run;*/
+148        		/*proc means data=replacement;
+149        			class time;
+150        			var conc;
+151        			where loop = 5;
+152        		run;*/
+153        dm "out;clear;log;clear;";
+154
+155        ods output "Statistics"=lsmeans_ttest5;
+156        				ods output "T-Tests"=pdiff_ttest5;
+157        				proc ttest data=replacement;
+158        					class trt;
+159        					var AUC5;
+160        					by loop iter;
+161        					where  time = 1;
+162        				run;
+163
+164        	%let d = %eval(&d + 1);
+165        	%let file = %scan(&repdata, &d);
+166        	%end;
+167        %mend;
+168
+169        %replacement(repdata= power_115118 end);
+GLOBAL DDFM
+GLOBAL FACTOR
+GLOBAL ITER
+GLOBAL LETMESEE
+GLOBAL LOD
+GLOBAL MULTFACTOR
+GLOBAL N
+GLOBAL RHO
+NOTE: DATA WORK.REP WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: rep noprint
+
+NOTE: There were 100 observations read from the data set SAFE.POWER_115118.
+NOTE: The data set WORK.REP has 100 observations and 16 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 16 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.AUCREP1 WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep1 noprint
+
+NOTE: There were 100 observations read from the data set WORK.REP.
+      WHERE iter=100;
+NOTE: The data set WORK.AUCREP1 has 100 observations and 20 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 20 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.AUCREP2 WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep2 noprint
+
+NOTE: There were 100 observations read from the data set WORK.REP.
+      WHERE iter=100;
+NOTE: The data set WORK.AUCREP2 has 100 observations and 20 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 20 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.AUCREP3 WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep3 noprint
+
+NOTE: There were 100 observations read from the data set WORK.REP.
+      WHERE iter=100;
+NOTE: The data set WORK.AUCREP3 has 100 observations and 20 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 20 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.AUCREP4 WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep4 noprint
+
+NOTE: There were 100 observations read from the data set WORK.REP.
+      WHERE iter=100;
+NOTE: The data set WORK.AUCREP4 has 100 observations and 20 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 20 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.AUCREP5 WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep5 noprint
+
+NOTE: There were 100 observations read from the data set WORK.REP.
+      WHERE iter=100;
+NOTE: The data set WORK.AUCREP5 has 100 observations and 20 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 20 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SORT data=WORK.AUCREP1
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP1.
+NOTE: The data set WORK.AUCREP1 has 100 observations and 20 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.AUCREP2
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP2.
+NOTE: The data set WORK.AUCREP2 has 100 observations and 20 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.AUCREP3
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP3.
+NOTE: The data set WORK.AUCREP3 has 100 observations and 20 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.AUCREP4
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP4.
+NOTE: The data set WORK.AUCREP4 has 100 observations and 20 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.AUCREP5
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP5.
+NOTE: The data set WORK.AUCREP5 has 100 observations and 20 variables.
+NOTE: PROC SORT statement used.
+NOTE: DATA WORK.AUCREP WORK.NOPRINT
+
+NOTE: Multi-output DATA step splits stream into: AUCRep noprint
+NOTE: MERGE statement has more than one data set with repeats of BY values.
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP1.
+NOTE: There were 100 observations read from the data set WORK.AUCREP2.
+NOTE: There were 100 observations read from the data set WORK.AUCREP3.
+NOTE: There were 100 observations read from the data set WORK.AUCREP4.
+NOTE: There were 100 observations read from the data set WORK.AUCREP5.
+NOTE: The data set WORK.AUCREP has 100 observations and 28 variables.
+NOTE: The data set WORK.NOPRINT has 100 observations and 28 variables.
+NOTE: DATA elapsed:
+  wall  0.02 seconds
+  cpu   0.02 seconds
+NOTE: DATA WORK.AUCBYSUBJECTREP
+
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP.
+NOTE: The data set WORK.AUCBYSUBJECTREP has 10 observations and 12 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SORT data=WORK.AUCBYSUBJECTREP
+
+NOTE: There were 10 observations read from the data set WORK.AUCBYSUBJECTREP.
+NOTE: The data set WORK.AUCBYSUBJECTREP has 10 observations and 12 variables.
+NOTE: PROC SORT statement used.
+NOTE: PROC SORT data=WORK.AUCREP
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP.
+NOTE: The data set WORK.AUCREP has 100 observations and 28 variables.
+NOTE: PROC SORT statement used.
+NOTE: DATA WORK.REPLACEMENT
+
+
+NOTE: There were 100 observations read from the data set WORK.AUCREP.
+NOTE: There were 10 observations read from the data set WORK.AUCBYSUBJECTREP.
+NOTE: The data set WORK.REPLACEMENT has 100 observations and 33 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA _null_
+
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+
+NOTE: There were 100 observations read from the data set WORK.REPLACEMENT.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+REPLACEMENT CORR 0.1         
+REPLACEMENT D 2
+REPLACEMENT FILE end
+REPLACEMENT GAMMA 1           
+REPLACEMENT REPDATA power_115118 end
+GLOBAL DDFM
+GLOBAL FACTOR
+GLOBAL ITER 100         
+GLOBAL LETMESEE
+GLOBAL LOD 18          
+GLOBAL MULTFACTOR
+GLOBAL N
+GLOBAL RHO
+NOTE: PROC SORT data=WORK.REPLACEMENT
+
+NOTE: There were 100 observations read from the data set WORK.REPLACEMENT.
+NOTE: The data set WORK.REPLACEMENT has 100 observations and 33 variables.
+NOTE: PROC SORT statement used.
+NOTE: ODS OUTPUT: STATISTICS -> WORK.LSMEANS_TTEST5
+NOTE: ODS OUTPUT: T-TESTS -> WORK.PDIFF_TTEST5
+NOTE: PROC TTEST data=WORK.REPLACEMENT
+
+NOTE: BY Group: loop=1  iter=100
+NOTE: ODS plot written: ./ods_output/ttest_summarypanel.svg
+NOTE: ODS plot written: ./ods_output/ttest_qqplot.svg
+NOTE: PROC TTEST ODS Graphics generated.
+NOTE: PROC TTEST statement used.
