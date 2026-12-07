@@ -1,0 +1,33 @@
+                                                   The Jenner System                06:34 Monday, December 7, 2026     1
+
+
+-------------------------------------------------- loop=1  iter=100 --------------------------------------------------
+                                                  The TTEST Procedure
+                                                    Variable:  AUC5
+
+                 trt         Method                N      Mean   Std Dev   Std Err   Minimum   Maximum
+                 ----------  -------------  --------  --------  --------  --------  --------  --------
+                 A                                 5   12.8540    0.0949    0.0424   12.7340   12.9740
+                 B                                 5   14.2040    0.0949    0.0424   14.0840   14.3240
+                 Diff (1-2)  Pooled                    -1.3500    0.0949    0.0600                    
+                 Diff (1-2)  Satterthwaite             -1.3500              0.0600                    
+
+                                                         95% CL Mean                  95% CL Std Dev
+                 trt         Method             Mean     Lower     Upper   Std Dev     Lower     Upper
+                 ----------  -------------  --------  --------  --------  --------  --------  --------
+                 A                           12.8540   12.7362   12.9718    0.0949    0.0568    0.2726
+                 B                           14.2040   14.0862   14.3218    0.0949    0.0568    0.2726
+                 Diff (1-2)  Pooled          -1.3500   -1.4884   -1.2116    0.0949    0.0641    0.1817
+                 Diff (1-2)  Satterthwaite   -1.3500   -1.4884   -1.2116                              
+
+                                 Method         Variances        DF   t Value  Pr > |t|
+                                 -------------  ---------  --------  --------  --------
+                                 Pooled         Equal             8    -22.50    <.0001
+                                 Satterthwaite  Unequal           8    -22.50    <.0001
+
+                                                 Equality of Variances              
+
+                                    Method      Num DF    Den DF   F Value    Pr > F
+                                    --------  --------  --------  --------  --------
+                                    Folded F         4         4      1.00    1.0000
+
